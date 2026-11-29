@@ -614,6 +614,7 @@ state.pending = state.pending || [];
 state.history = state.history || [];
 state.customGroups = state.customGroups || {};
 state.nameMap = state.nameMap || {};
+state.deletedProgs = state.deletedProgs || [];
 state.syncUrl = state.syncUrl || DEFAULT_SYNC_URL;
 state.increment = state.increment || 2.5;
 state.activities = state.activities || [];
@@ -1169,7 +1170,13 @@ function applyRemote(d) {
         if (String(r.exercise).startsWith("Warm-up: ")) { day.warmup.push(String(r.exercise).replace(/^Warm-up:\s*/, "")); return; }
         day.exercises.push({ name: normEx(String(r.exercise)), sets: parseInt(r.sets, 10) || 3, min: parseInt(r.min, 10) || 8, max: parseInt(r.max, 10) || 12, load: r.load || "", notes: r.notes || "" });
       });
+      const deleted = state.deletedProgs || [];
+      let addedLocal = false;
+      state.programs.forEach(p => {
+        if (!progs.some(x => x.name === p.name) && !deleted.includes(p.name)) { progs.push(p); addedLocal = true; }
+      });
       state.programs = progs;
+      if (addedLocal) queueProgram();
       if (!state.programs.some(p => p.name === state.activeProgram)) state.activeProgram = state.programs[0].name;
       if (progs.some(p => migrateProgram(p))) queueProgram();
     } else if (state.programs.some(p => p.days.length)) {
@@ -2665,6 +2672,7 @@ $("progPick").onchange = e => {
   if (e.target.value === "__new__") {
     const n = (prompt("Name for the new programme") || "").trim();
     if (!n) { renderProgram(); return; }
+    state.deletedProgs = (state.deletedProgs || []).filter(x => x !== n);
     if (!state.programs.some(p => p.name === n)) state.programs.push({ name: n, days: [{ name: "Day 1", exercises: [], warmup: [] }], rest: 120 });
     state.activeProgram = n;
     queueProgram();
@@ -2687,6 +2695,7 @@ $("progRest").onchange = e => {
 $("delProgBtn").onclick = () => {
   if (state.programs.length <= 1) { toast("Keep at least one programme"); return; }
   askConfirm(`Delete ${activeProg().name}? It will also be removed from your sheet.`, "Delete", () => {
+    state.deletedProgs = [...(state.deletedProgs || []), activeProg().name];
     state.programs = state.programs.filter(p => p !== activeProg());
     state.activeProgram = state.programs[0].name;
     saveProgram(); renderAll(); toast("Programme deleted");
