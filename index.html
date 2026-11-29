@@ -1199,7 +1199,9 @@ async function pullFromSheet() {
   if (!state.syncUrl) { updateSyncStatus(); return; }
   if (!navigator.onLine) { updateSyncStatus(); return; }
   setStatus("Syncing…");
+  const pendingBefore = state.pending.length;
   await flushQueue();
+  if (state.pending.length !== pendingBefore) await new Promise(r => setTimeout(r, 5000));
   let d;
   const url = state.syncUrl + "?token=" + encodeURIComponent(state.token || "");
   try {
@@ -3046,9 +3048,9 @@ if (state.planVersion !== 2) {
   save();
   if (pp && state.syncUrl) queueProgram();
 }
-if (state.planVersion !== 3) {
+if (state.planVersion !== 4) {
   if (!state.programs.some(p => p.name === "4 Day Upper Lower")) state.programs.push(defaultPrograms().find(p => p.name === "4 Day Upper Lower"));
-  state.planVersion = 3;
+  state.planVersion = 4;
   save();
   if (state.syncUrl) queueProgram();
 }
