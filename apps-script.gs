@@ -3,7 +3,7 @@
 
 const TOKEN = "replace-with-a-long-secret";
 const PROGRAMME_SHEET = "Programme";
-const PROG_COLS = ["day", "exercise", "sets", "min", "max"];
+const PROG_COLS = ["programme", "day", "exercise", "sets", "min", "max", "rest_seconds", "load", "notes"];
 const ACT_COLS = ["id", "date", "type", "minutes", "speed", "distance", "calories", "notes"];
 const LOG_COLS = ["timestamp", "workout_date", "exercise", "set", "weight_kg", "reps", "set_time", "rest_seconds", "session_id", "day_name", "rir", "warmup"];
 
@@ -46,7 +46,7 @@ function doPost(e) {
     sh.getRange(1, 1, 1, PROG_COLS.length).setValues([PROG_COLS]);
     if (d.rows && d.rows.length) {
       sh.getRange(2, 1, d.rows.length, PROG_COLS.length)
-        .setValues(d.rows.map(r => [r.day, r.exercise, r.sets, r.min, r.max]));
+        .setValues(d.rows.map(r => [r.programme, r.day, r.exercise, r.sets, r.min, r.max, r.rest_seconds, r.load, r.notes]));
     }
     return out({ ok: true });
   }

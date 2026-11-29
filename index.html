@@ -386,7 +386,7 @@ nav.bottom svg { width: 22px; height: 22px; }
 </main>
 
 <div id="finishModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20">
-  <div class="card" style="max-width:440px;width:100%;margin:0">
+  <div class="card" style="max-width:440px;width:100%;margin:0;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch">
     <h2>Well done</h2>
     <div id="finishBody"></div>
     <div style="height:10px"></div>
@@ -395,7 +395,7 @@ nav.bottom svg { width: 22px; height: 22px; }
 </div>
 
 <div id="subModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20">
-  <div class="card" style="max-width:440px;width:100%;margin:0">
+  <div class="card" style="max-width:440px;width:100%;margin:0;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch">
     <h2>Substitute</h2>
     <div id="subBody"></div>
     <div style="height:10px"></div>
@@ -739,7 +739,7 @@ $("startBtn").onclick = () => {
   state.current = {
     id: String(Date.now()), date: todayStr(), startedAt: new Date().toISOString(),
     dayName: day ? day.name : "Empty workout",
-    exercises: day ? day.exercises.map(e => ({ name: e.name, planned: { sets: e.sets, min: e.min, max: e.max }, sets: [] })) : []
+    exercises: day ? day.exercises.map(e => ({ name: e.name, planned: { sets: e.sets, min: e.min, max: e.max, load: e.load, notes: e.notes }, sets: [] })) : []
   };
   save(); renderActive();
 };
@@ -759,10 +759,11 @@ function lastSetTime() {
   return latest;
 }
 
-function recentSessions(name, n) {
+function recentSessions(name, n, before) {
   const out = [];
   for (const w of state.history) {
     if (state.current && w.id === state.current.id) continue;
+    if (before && w.startedAt >= before) continue;
     const e = w.exercises.find(x => x.name === name);
     if (!e) continue;
     const work = e.sets.filter(s => !isWarm(s.warmup));
@@ -776,7 +777,7 @@ function suggestion(planned, name) {
   const sessions = recentSessions(name, 3);
   const sets = sessions[0];
   const inc = incrementFor(name);
-  if (!sets) return `First time. Choose a weight you can lift for ${planned.min}–${planned.max} reps, stopping with 1–2 reps in reserve.`;
+  if (!sets) return planned.load ? `First time. Start at ${planned.load}.` : `First time. Choose a weight you can lift for ${planned.min}–${planned.max} reps, stopping with 1–2 reps in reserve.`;
   const top = Math.max(...sets.map(s => s.weight));
   const atTop = sets.filter(s => s.weight === top);
   const minReps = Math.min(...atTop.map(s => s.reps));
@@ -882,6 +883,7 @@ function removeExercise(i) {
 
 function renderActive() {
   const w = state.current;
+  if (w) keepAwake(); else releaseAwake();
   $("home").classList.toggle("hidden", !!w);
   $("active").classList.toggle("hidden", !w);
   if (!w) { clearInterval(timerId); timerId = null; renderStart(); renderHome(); return; }
@@ -893,7 +895,7 @@ function renderActive() {
   $("exList").innerHTML = w.exercises.map((ex, i) => {
     const planned = ex.planned || { sets: 3, min: 8, max: 12 };
     const prevSets = recentSessions(ex.name, 1)[0] || null;
-    const lastS = prevSets ? prevSets[prevSets.length - 1] : null;
+    const next = nextTarget(planned, ex.name);
     const target = ex.planned ? `${ex.planned.sets} × ${ex.planned.min}–${ex.planned.max}` : "";
     const cues = CUES[ex.name]
       ? `<details><summary>Form tips</summary><ul class="cue">${CUES[ex.name].map(c => `<li>${esc(c)}</li>`).join("")}</ul></details>` : "";
@@ -911,12 +913,13 @@ function renderActive() {
     return `<div class="card" data-ex="${i}" data-drag-item data-idx="${i}">
       <h2><span>${esc(ex.name)}</span><span><button class="ghost small" onclick="openSub(${i})">Substitute</button> <button class="ghost small danger" onclick="removeExercise(${i})" aria-label="Remove exercise" style="padding:2px 9px;font-size:15px;line-height:1.2">✕</button></span></h2>
       ${target ? `<p class="muted" style="margin:-4px 0 6px">Target ${target}</p>` : ""}
+      ${ex.planned && ex.planned.notes ? `<p class="muted" style="margin:0 0 6px;font-size:12px">${esc(ex.planned.notes)}</p>` : ""}
       <div class="hint">${esc(suggestion(planned, ex.name))}</div>
       ${cues}
       <div style="height:8px"></div>
       <div class="row" style="margin-bottom:8px">
-        <div><label>kg</label><input class="num inpW" type="number" inputmode="decimal" step="0.5" value="${lastS ? lastS.weight : ""}"></div>
-        <div><label>reps</label><input class="num inpR" type="number" inputmode="numeric" value="${lastS ? lastS.reps : ""}"></div>
+        <div><label>kg</label><input class="num inpW" type="number" inputmode="decimal" step="0.5" value="${next.weight}"></div>
+        <div><label>reps</label><input class="num inpR" type="number" inputmode="numeric" value="${next.reps}"></div>
         <div><label>RIR</label><select class="inpRir" style="width:76px;padding:10px 6px"><option value="">–</option><option>0</option><option>1</option><option>2</option><option>3</option><option value="4">4+</option></select></div>
         <label class="row" style="gap:6px;align-items:center;font-size:13px;color:var(--slate-text);margin:0 0 6px"><input class="inpWu" type="checkbox" style="width:auto">Warm-up</label>
         <button class="primary" style="width:auto;flex:1" onclick="logSet(${i})">Log set</button>
@@ -1119,7 +1122,7 @@ function queueSet(payload) {
 
 function flattenProgram() {
   return state.programs.flatMap(p => p.days.flatMap(d => [
-    ...d.exercises.map(e => ({ programme: p.name, rest_seconds: p.rest, day: d.name, exercise: e.name, sets: e.sets, min: e.min, max: e.max })),
+    ...d.exercises.map(e => ({ programme: p.name, rest_seconds: p.rest, day: d.name, exercise: e.name, sets: e.sets, min: e.min, max: e.max, load: e.load || "", notes: e.notes || "" })),
     ...(d.warmup || []).map(w => ({ programme: p.name, rest_seconds: p.rest, day: d.name, exercise: "Warm-up: " + w, sets: 0, min: 0, max: 0 }))
   ]));
 }
@@ -1164,7 +1167,7 @@ function applyRemote(d) {
         let day = p.days.find(x => x.name === String(r.day));
         if (!day) { day = { name: String(r.day), exercises: [], warmup: [] }; p.days.push(day); }
         if (String(r.exercise).startsWith("Warm-up: ")) { day.warmup.push(String(r.exercise).replace(/^Warm-up:\s*/, "")); return; }
-        day.exercises.push({ name: normEx(String(r.exercise)), sets: parseInt(r.sets, 10) || 3, min: parseInt(r.min, 10) || 8, max: parseInt(r.max, 10) || 12 });
+        day.exercises.push({ name: normEx(String(r.exercise)), sets: parseInt(r.sets, 10) || 3, min: parseInt(r.min, 10) || 8, max: parseInt(r.max, 10) || 12, load: r.load || "", notes: r.notes || "" });
       });
       state.programs = progs;
       if (!state.programs.some(p => p.name === state.activeProgram)) state.activeProgram = state.programs[0].name;
@@ -1495,7 +1498,7 @@ function workoutScore(w) {
     const reps = atTop.map(s => s.reps);
     const repStr = reps.every(r => r === reps[0]) ? reps[0] : reps.join(",");
     const e1 = Math.max(...work.map(s => s.weight * (1 + s.reps / 30)));
-    const prev = recentSessions(e.name, 1)[0];
+    const prev = recentSessions(e.name, 1, w.startedAt)[0];
     let delta = null;
     if (prev) {
       evaluated++;
@@ -1543,8 +1546,9 @@ $("bodyWeight").onchange = e => { state.bodyWeight = parseFloat(e.target.value) 
 function renderWarmupCard(w) {
   const day = findDay(w.dayName);
   const lines = day && (day.warmup || []).length ? day.warmup : null;
+  const done = w.warmupDone || [];
   $("warmupCard").innerHTML = lines
-    ? `<div class="card"><h2>Warm-up</h2>${lines.map(l => `<label class="row" style="margin:6px 0;color:var(--white);font-size:14px"><input type="checkbox" style="width:auto"> ${esc(l)}</label>`).join("")}</div>`
+    ? `<div class="card"><h2>Warm-up</h2>${lines.map((l, i) => `<label class="row" style="margin:6px 0;color:var(--text);font-size:14px"><input type="checkbox" data-wu="${i}" ${done.includes(i) ? "checked" : ""} style="width:auto"> ${esc(l)}</label>`).join("")}</div>`
     : "";
 }
 
@@ -2639,7 +2643,8 @@ function defaultPrograms() {
   sl.forEach(d => { d.warmup = ["5 min bike or treadmill", "Empty bar, 2 × 5", "Ramp the first lift: 2 light sets before working weight"]; });
   return [
     { name: "6 Day PPL", days: parseProgram(DEFAULT_TSV), rest: 120 },
-    { name: "StrongLifts 5×5", days: sl, rest: 180 }
+    { name: "StrongLifts 5×5", days: sl, rest: 180 },
+    { name: "4 Day Upper Lower", days: upperLowerDays(), rest: 150 }
   ];
 }
 function groupOf(name) {
@@ -2938,6 +2943,94 @@ attachDragList($("homeTop"), e => e.target.closest(".pbs"), (container, order) =
   save(); renderHome();
 });
 
+
+// ---------- Keep the screen on during a workout, so the rest alert can fire ----------
+let wakeLock = null;
+async function keepAwake() {
+  if (wakeLock || !state.current || document.hidden) return;
+  if (!("wakeLock" in navigator)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; });
+  } catch (e) { wakeLock = null; }
+}
+function releaseAwake() {
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.current) keepAwake();
+});
+
+
+// ---------- Bench Heavy: its own exercise for the top set ----------
+GROUPS.Chest.push("Bench Heavy");
+INCREMENTS["Bench Heavy"] = 2.5;
+CUES["Bench Heavy"] = CUES["Barbell Bench Press"];
+
+// ---------- 4 Day Upper Lower: starting loads and notes ----------
+function ex(name, sets, min, max, load, notes) { return { name, sets, min, max, load, notes }; }
+function upperLowerDays() {
+  const warm = ["5 min bike or rower", "Ramp the first lift: 2 light sets before working weight"];
+  return [
+    { name: "Day 1 — Upper A", warmup: warm.slice(), exercises: [
+      ex("Bench Heavy", 1, 3, 5, "75 kg", "Top set. Add 2.5 kg once you hit 5 clean reps. Rest 3–4 min."),
+      ex("Barbell Bench Press", 3, 6, 8, "65–67.5 kg", "Back-off sets after Bench Heavy. Rest 3 min."),
+      ex("Weighted Pull-up", 3, 5, 8, "+5 kg", "Add 1.25–2.5 kg once you hit 3 × 7–8. Rest 2.5–3 min."),
+      ex("Seated Cable Row", 3, 8, 10, "60–65 kg", "Strict scapular squeeze; zero lower-back fatigue. Rest 2 min."),
+      ex("Incline DB Press", 3, 8, 10, "25 kg", "Builds upper chest without taxing flat-bench lockouts. Rest 2 min."),
+      ex("Rear Delt Fly", 3, 12, 15, "20–25 kg", "Prioritise rear delts and upper back before arms. Rest 90 sec."),
+      ex("Cable Triceps Pushdown", 3, 10, 12, "18.75 kg", "Lockout strength for flat bench. Rest 90 sec.")
+    ]},
+    { name: "Day 2 — Lower A", warmup: warm.slice(), exercises: [
+      ex("Back Squat", 4, 4, 6, "127.5–130 kg", "Goal 150 kg × 6. Trimmed from 5 to 4 sets so energy stays high across the week. Protect your right QL. Rest 3 min."),
+      ex("Romanian Deadlift", 3, 8, 10, "90 kg", "Control the eccentric; stop 1–2 reps short of lower-back form breakdown. Rest 2.5 min."),
+      ex("Lying Leg Curl", 3, 10, 12, "40 kg", "Rest 90 sec."),
+      ex("Suitcase Carry", 3, 30, 40, "32 kg", "Reps are metres per side. Keeps the QL and obliques locked in. Rest 90 sec."),
+      ex("Captain's Chair", 3, 12, 15, "Bodyweight", "Rest 90 sec.")
+    ]},
+    { name: "Day 3 — Upper B", warmup: warm.slice(), exercises: [
+      ex("Standing Barbell OHP", 3, 4, 6, "50–51.5 kg", "Put this first while fresh, before any DB pressing. Rest 2.5–3 min."),
+      ex("Barbell Row", 4, 5, 7, "75 kg", "Keep building towards 80 kg+. Rest 2.5 min."),
+      ex("Close-Grip Bench / Skull Crushers", 3, 6, 8, "60–62.5 kg", "Second weekly horizontal press to break the bench plateau. Rest 2 min."),
+      ex("Lat Pulldown", 3, 8, 10, "77 kg", "Full stretch at the top; drive elbows to hips. Rest 2 min."),
+      ex("Cable Lateral Raise", 3, 12, 15, "5 kg", "Rest 90 sec."),
+      ex("Hammer Curl", 3, 10, 12, "10–12 kg", "Rest 90 sec.")
+    ]},
+    { name: "Day 4 — Full Body", warmup: warm.slice(), exercises: [
+      ex("Bulgarian Split Squat", 3, 8, 10, "60 kg total", "Keep progressing unilateral strength and pelvic stability. Rest 2.5 min."),
+      ex("Conventional Deadlift", 2, 5, 7, "95–97.5 kg", "Only 2 hard sets so you stay fresh for Day 1. Or hip thrust. Rest 3 min."),
+      ex("Pec Deck", 3, 10, 12, "22.5 kg", "Iso-lateral bench or pec deck: low joint stress, pure chest volume. Rest 90 sec."),
+      ex("One-arm dumbbell row", 3, 10, 12, "22.5–25 kg", "Push this weight up; 20 kg is too light for your back strength. Or DB pullover. Rest 90 sec."),
+      ex("Incline DB Y-raise", 3, 12, 15, "4–5 kg", "Lower-trap and rear-delt postural balance. Rest 90 sec."),
+      ex("EZ-Bar Skull Crusher", 2, 8, 12, "30 kg", "Superset with cable curl. Rest 90 sec.")
+    ]}
+  ];
+}
+
+
+// What to load and aim for next time, from the last session and your rep range
+function nextTarget(planned, name) {
+  const sets = recentSessions(name, 1)[0];
+  if (!sets) return { weight: "", reps: "" };
+  const top = Math.max(...sets.map(s => s.weight));
+  const atTop = sets.filter(s => s.weight === top);
+  const minReps = Math.min(...atTop.map(s => s.reps));
+  if (atTop.length >= planned.sets && minReps >= planned.max) return { weight: r1(top + incrementFor(name)), reps: planned.min };
+  if (minReps < planned.min) return { weight: top, reps: planned.min };
+  return { weight: top, reps: minReps + 1 };
+}
+
+
+// Warm-up ticks are saved with the workout, so they stay ticked until you finish
+$("warmupCard").addEventListener("change", e => {
+  const i = parseInt(e.target.dataset.wu, 10);
+  const w = state.current;
+  if (!w || isNaN(i)) return;
+  w.warmupDone = (w.warmupDone || []).filter(x => x !== i);
+  if (e.target.checked) w.warmupDone.push(i);
+  save();
+});
+
 // ---------- Service worker ----------
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
@@ -2952,6 +3045,12 @@ if (state.planVersion !== 2) {
   state.planVersion = 2;
   save();
   if (pp && state.syncUrl) queueProgram();
+}
+if (state.planVersion !== 3) {
+  if (!state.programs.some(p => p.name === "4 Day Upper Lower")) state.programs.push(defaultPrograms().find(p => p.name === "4 Day Upper Lower"));
+  state.planVersion = 3;
+  save();
+  if (state.syncUrl) queueProgram();
 }
 renderAll();
 updateSyncStatus();
