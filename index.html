@@ -9,6 +9,14 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script>
+  window.addEventListener("error", e => {
+    const d = document.createElement("div");
+    d.style.cssText = "position:fixed;top:0;left:0;right:0;background:#b00020;color:#fff;padding:10px;font:14px sans-serif;z-index:99;white-space:pre-wrap";
+    d.textContent = "Something went wrong: " + e.message + " (line " + e.lineno + "). Please send this to Claude.";
+    (document.body || document.documentElement).appendChild(d);
+  });
+</script>
 <title>Ascend</title>
 <script>
   try { var t = JSON.parse(localStorage.getItem("ascend.v4") || "{}").theme; if (t) document.documentElement.setAttribute("data-theme", t); var a = JSON.parse(localStorage.getItem("ascend.v4") || "{}").accent; if (a) document.documentElement.setAttribute("data-accent", a); } catch (e) {}
@@ -615,6 +623,7 @@ state.history = state.history || [];
 state.customGroups = state.customGroups || {};
 state.nameMap = state.nameMap || {};
 state.deletedProgs = state.deletedProgs || [];
+const PLAN_V2_PB = ["Back Squat", "Conventional Deadlift", "Weighted Pull-up", "Barbell Row", "Barbell Bench Press", "Standing Barbell OHP"];
 state.syncUrl = state.syncUrl || DEFAULT_SYNC_URL;
 state.increment = state.increment || 2.5;
 state.activities = state.activities || [];
@@ -2890,7 +2899,6 @@ const SHORT_NAMES = {
   "Barbell Bench Press": "Bench", "Barbell Row": "BOR", "Standing Barbell OHP": "OHP",
   "Back Squat": "Squat", "Conventional Deadlift": "DL", "Weighted Pull-up": "Pull up"
 };
-const PLAN_V2_PB = ["Back Squat", "Conventional Deadlift", "Weighted Pull-up", "Barbell Row", "Barbell Bench Press", "Standing Barbell OHP"];
 
 GROUPS.Chest.push("Pec Deck");
 GROUPS.Legs.push("Hip Thrust", "ATG Split Squat", "Standing Calf Raise", "Leg Extensions", "Lying Leg Curl", "Seated Leg Curl");
